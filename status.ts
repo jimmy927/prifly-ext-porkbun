@@ -5,8 +5,7 @@
  */
 
 import type { ExtensionApi } from "@prifly/extension-api";
-import { readCreds, VAULT_ENTRY } from "./credentials";
-
+import { readCreds, VAULT_ENTRY, wasCopied } from "./credentials";
 import { psend } from "./porkbun";
 import { listDomains } from "./tools-domains";
 
@@ -39,7 +38,7 @@ async function lineOf(api: ExtensionApi): Promise<string> {
     "domains" in owned
       ? `${owned.domains.length} domain${owned.domains.length === 1 ? "" : "s"}`
       : "domains unreadable";
-  const note = found.copied
+  const note = wasCopied(api)
     ? [`old \`${VAULT_ENTRY}\` vault entry can now be removed in the Vault dialog`]
     : [];
   return ["Connected", ...(account === undefined ? [] : [account]), count, ...note].join(" · ");

@@ -1,7 +1,8 @@
 /**
  * What every `porkbun_*` tool does first: find the keys in this extension's
- * secrets (or say where to enter them). A tool then only builds its request and words the answer; a
- * write goes through `write.ts`, which asks the reader first.
+ * secrets (or say where to enter them). A tool then only builds its request
+ * and words the answer; a write goes through `write.ts`, which asks the
+ * reader first.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";

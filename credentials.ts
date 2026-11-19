@@ -55,6 +55,11 @@ function credsOf(apikey: unknown, secretapikey: unknown): Creds | null {
   return pair.apikey === "" || pair.secretapikey === "" ? null : pair;
 }
 
+const copiedApis = new WeakSet<object>();
+
+/** True once the keys were copied from the vault by this run, by any tool or the status line. */
+export const wasCopied = (api: object): boolean => copiedApis.has(api);
+
 async function secretOf(api: Pick<ExtensionApi, "secrets">, id: string): Promise<string> {
   try {
     return ((await api.secrets?.get(id)) ?? "").trim();
@@ -65,15 +70,18 @@ async function secretOf(api: Pick<ExtensionApi, "secrets">, id: string): Promise
 
 /**
  * The keys from this extension's secrets, or the one sentence that says why
- * there are none. `copied` is true when they were just copied from the old
- * vault entry. With both secrets set the vault is not read.
+ * there are none. Only when both secrets are empty is the old vault entry
+ * read and copied in (`wasCopied` then answers true). With any secret set the
+ * vault is not read.
  */
 export async function readCreds(
   api: Pick<ExtensionApi, "vault" | "secrets" | "log">,
-): Promise<{ creds: Creds; copied?: true } | { refusal: string }> {
+): Promise<{ creds: Creds } | { refusal: string }> {
   const apikey = await secretOf(api, API_KEY_ID);
   const secretapikey = await secretOf(api, SECRET_KEY_ID);
   if (apikey !== "" && secretapikey !== "") return { creds: { apikey, secretapikey } };
+  // One box filled (a rotation under way): never overwrite it from the vault.
+  if (apikey !== "" || secretapikey !== "") return { refusal: NOT_SET_UP };
 
   let token: string | null | undefined;
   try {
@@ -95,7 +103,8 @@ export async function readCreds(
     return { creds };
   }
   api.log(COPIED_LOG);
-  return { creds, copied: true };
+  copiedApis.add(api);
+  return { creds };
 }
 
 /** `text` with both keys replaced by `[redacted]`, for anything shown or returned. */

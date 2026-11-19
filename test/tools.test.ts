@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COPIED_LOG, NOT_SET_UP, parseCreds, scrub } from "../credentials";
 import { startStatus } from "../status";
+import { porkbunTools } from "../tools";
 import { MAX_ANSWER } from "../tools-common";
 import { fakeApi } from "./fake-api";
 import { ENTERED, setup } from "./harness";
@@ -66,6 +67,30 @@ describe("the vault entry", () => {
     expect(calls[0]?.headers["x-api-key"]).toBe(KEY);
     expect(calls[0]?.headers["x-secret-api-key"]).toBe(SECRET);
     expect(JSON.stringify(fake.logs)).not.toContain(KEY);
+  });
+
+  test("with one secret set the vault is not read and the secret is kept", async () => {
+    const { fake, calls } = setup([], { vault: TOKEN, secrets: { apiKey: KEY } });
+    expect(await fake.callTool("porkbun_domains", {})).toBe(NOT_SET_UP);
+    expect(fake.vaultReads).toEqual([]);
+    expect(fake.secrets.get("apiKey")).toBe(KEY);
+    expect(fake.secrets.has("secretApiKey")).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("the status line says once that the vault entry can go, even when a tool copied first", async () => {
+    const calls = installFetch([
+      { path: /^ping$/, answer: () => json({ status: "SUCCESS", yourIp: "1.2.3.4" }) },
+      { path: /^domain\/listAll$/, answer: () => json({ status: "SUCCESS", domains: OWNED }) },
+    ]);
+    const fake = fakeApi({ vault: TOKEN });
+    fake.api.tools?.register(porkbunTools(() => fake.api));
+    await fake.callTool("porkbun_api", { method: "POST", path: "ping" });
+    const line = startStatus(fake.api, () => () => undefined);
+    await line.refresh();
+    expect(fake.statuses.at(-1)).toContain("old `porkbun` vault entry can now be removed");
+    expect(calls.length).toBeGreaterThan(0);
+    line.stop();
   });
 
   test("with both secrets set the vault is never read", async () => {
