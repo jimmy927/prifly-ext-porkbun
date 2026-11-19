@@ -5,5 +5,21 @@
   "version": "0.1.0",
   "main": "index.ts",
   "prompt": "prompt.md",
+  "settings": [
+    {
+      "id": "apiKey",
+      "label": "API key",
+      "description": "pk1_… from porkbun.com/account/api",
+      "type": "secret",
+      "default": false
+    },
+    {
+      "id": "secretApiKey",
+      "label": "Secret API key",
+      "description": "sk1_… from porkbun.com/account/api",
+      "type": "secret",
+      "default": false
+    }
+  ],
   "vault": ["porkbun"]
 }

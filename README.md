@@ -11,8 +11,8 @@ as your own Porkbun account.
   and the tool answers "Not done: you cancelled".
 - No launcher, board, chip or panel. The one thing it shows is a status line
   in Settings → Extensions: "Connected · jimmy · 7 domains", read again at
-  most every 15 minutes, or "Not set up: add a `porkbun` entry to prifly's
-  vault".
+  most every 15 minutes, or "Not set up: enter your API keys in
+  Settings → Extensions → Porkbun".
 - The session instructions it adds to every session are `prompt.md`.
 
 ## Set up
@@ -22,18 +22,19 @@ as your own Porkbun account.
    (`sk1_…`). On the same page turn on **Opt In All Domains**, which gives
    the API every domain, future ones too; or switch **API Access** on per
    domain in its Details under Domain Management.
-3. In Settings → Vault add an API-token entry named **`porkbun`** (level 1,
-   the one an extension can read) whose token is both keys as JSON, with
-   Porkbun's own field names:
-
-   ```json
-   {"apikey": "pk1_…", "secretapikey": "sk1_…"}
-   ```
-
-   (`pk1_…:sk1_…` is read too.) The extension reads the entry on every call
-   and keeps nothing: keys are never written to a file, logged, shown on a
+3. In Settings → Extensions → Porkbun enter the **API key** (`pk1_…`) and the
+   **Secret API key** (`sk1_…`) in the two masked key boxes. They are kept in
+   the extension's own secrets: never written to a file, logged, shown on a
    card or returned by a tool; they travel only in the `X-API-Key` and
-   `X-Secret-API-Key` headers. Without the entry every tool says what to add.
+   `X-Secret-API-Key` headers. Without them every tool says to enter them
+   there.
+
+   Coming from an earlier version that read the keys from prifly's vault? Do
+   nothing: when the two boxes are empty, the old vault entry `porkbun` (JSON
+   `{"apikey": "pk1_…", "secretapikey": "sk1_…"}` or `pk1_…:sk1_…`) is read
+   once and copied into them, and the status line then says the vault entry
+   can be removed. The manifest's `vault` list still names `porkbun` for this
+   copy only; it will be removed in a later release.
 
 ## Tools
 
@@ -87,11 +88,11 @@ that charge and change nothing, for trying it by hand.
 
 | File                     | What it is                                                                          |
 | ------------------------ | ----------------------------------------------------------------------------------- |
-| `prifly-extension.json`  | The manifest: the `porkbun` vault entry and the `prompt`                            |
+| `prifly-extension.json`  | The manifest: the two secret key boxes, the old `porkbun` vault entry, the `prompt` |
 | `prompt.md`              | The session instructions                                                            |
 | `index.ts`               | What prifly imports: `activate(api)` registers the tools and starts the status line |
 | `tools.ts`, `tools-*.ts` | The tools; `tools-common.ts` is what each does first                                |
-| `credentials.ts`         | Reading the keys from the vault; scrubbing them from any text                       |
+| `credentials.ts`         | Reading the keys from the secrets (one-time copy from the vault); scrubbing them    |
 | `write.ts`               | The one road for a write: the confirm card, then the request                        |
 | `status.ts`              | The status line                                                                     |
 | `porkbun.ts`             | The only file that talks to Porkbun, through `fetch`                                |

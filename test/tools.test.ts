@@ -2,11 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BAD_ENTRY, NO_ENTRY, parseCreds, scrub } from "../credentials";
+import { COPIED_LOG, NOT_SET_UP, parseCreds, scrub } from "../credentials";
 import { startStatus } from "../status";
 import { MAX_ANSWER } from "../tools-common";
 import { fakeApi } from "./fake-api";
-import { setup } from "./harness";
+import { ENTERED, setup } from "./harness";
 import {
   installFetch,
   json,
@@ -54,7 +54,36 @@ describe("the vault entry", () => {
     );
   });
 
-  test("without the entry every tool says what to add, and nothing is sent", async () => {
+  test("empty secrets and a vault entry: the keys are copied into the secrets and used", async () => {
+    const { fake, calls } = setup(
+      [{ path: /^ping$/, answer: () => json({ status: "SUCCESS", yourIp: "1.2.3.4" }) }],
+      { vault: TOKEN },
+    );
+    await fake.callTool("porkbun_api", { method: "POST", path: "ping" });
+    expect(fake.secrets.get("apiKey")).toBe(KEY);
+    expect(fake.secrets.get("secretApiKey")).toBe(SECRET);
+    expect(fake.logs.map((each) => each.event)).toContain(COPIED_LOG);
+    expect(calls[0]?.headers["x-api-key"]).toBe(KEY);
+    expect(calls[0]?.headers["x-secret-api-key"]).toBe(SECRET);
+    expect(JSON.stringify(fake.logs)).not.toContain(KEY);
+  });
+
+  test("with both secrets set the vault is never read", async () => {
+    const { fake, calls } = setup(
+      [{ path: /^ping$/, answer: () => json({ status: "SUCCESS", yourIp: "1.2.3.4" }) }],
+      {
+        vault: JSON.stringify({ apikey: "pk1_other0000001", secretapikey: "sk1_other0000002" }),
+        secrets: ENTERED,
+      },
+    );
+    await fake.callTool("porkbun_api", { method: "POST", path: "ping" });
+    expect(fake.vaultReads).toEqual([]);
+    expect(calls[0]?.headers["x-api-key"]).toBe(KEY);
+    expect(calls[0]?.headers["x-secret-api-key"]).toBe(SECRET);
+    expect(fake.logs.map((each) => each.event)).not.toContain(COPIED_LOG);
+  });
+
+  test("with neither, every tool says where to enter the keys, and nothing is sent", async () => {
     const { fake, calls } = setup([], { vault: null });
     const everyTool = [
       ["porkbun_domains", {}],
@@ -66,18 +95,17 @@ describe("the vault entry", () => {
       ],
       ["porkbun_api", { method: "GET", path: "ping" }],
     ] as const;
-    for (const [name, args] of everyTool) expect(await fake.callTool(name, args)).toBe(NO_ENTRY);
-    expect(NO_ENTRY).toContain("`porkbun`");
-    expect(NO_ENTRY).toContain("apikey");
-    expect(NO_ENTRY).toContain("secretapikey");
+    for (const [name, args] of everyTool) expect(await fake.callTool(name, args)).toBe(NOT_SET_UP);
+    expect(NOT_SET_UP).toContain("Settings → Extensions → Porkbun");
+    expect(NOT_SET_UP).not.toMatch(/vault/i);
     expect(calls).toHaveLength(0);
     expect(fake.confirms).toHaveLength(0);
   });
 
-  test("an entry in the wrong form is said, without echoing it", async () => {
+  test("a vault entry in the wrong form and no secrets: not set up, without echoing it", async () => {
     const { fake, calls } = setup([], { vault: "not-the-keys-at-all" });
     const text = await fake.callTool("porkbun_domains", {});
-    expect(text).toBe(BAD_ENTRY);
+    expect(text).toBe(NOT_SET_UP);
     expect(text).not.toContain("not-the-keys");
     expect(calls).toHaveLength(0);
   });
@@ -298,7 +326,10 @@ describe("the status line", () => {
     const empty = fakeApi({ vault: null });
     const none = startStatus(empty.api, () => () => undefined);
     await none.refresh();
-    expect(empty.statuses.at(-1)).toBe("Not set up: add a `porkbun` entry to prifly's vault");
+    expect(empty.statuses.at(-1)).toBe(
+      "Not set up: enter your API keys in Settings → Extensions → Porkbun",
+    );
+    expect(empty.statuses.join("\n")).not.toMatch(/vault/i);
     none.stop();
 
     const calls = installFetch([
@@ -308,7 +339,7 @@ describe("the status line", () => {
       },
       { path: /^domain\/listAll$/, answer: () => json({ status: "SUCCESS", domains: OWNED }) },
     ]);
-    const ready = fakeApi({ vault: TOKEN });
+    const ready = fakeApi({ secrets: ENTERED });
     const line = startStatus(ready.api, () => () => undefined);
     await line.refresh();
     expect(ready.statuses.at(-1)).toBe("Connected · jimmy · 2 domains");

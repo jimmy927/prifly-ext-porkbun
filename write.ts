@@ -32,7 +32,7 @@ export type Write = {
 };
 
 const KEYS_NOTE =
-  "Sent with your porkbun vault keys in the X-API-Key and X-Secret-API-Key headers (not shown).";
+  "Sent with your Porkbun API keys in the X-API-Key and X-Secret-API-Key headers (not shown).";
 
 /** The card's Details block: exactly the request that goes out, minus the keys. */
 export function requestText(method: Method, url: string, body: unknown): string {

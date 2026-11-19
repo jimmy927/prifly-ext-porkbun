@@ -6,6 +6,7 @@
 
 import type { ExtensionApi } from "@prifly/extension-api";
 import { readCreds, VAULT_ENTRY } from "./credentials";
+
 import { psend } from "./porkbun";
 import { listDomains } from "./tools-domains";
 
@@ -25,10 +26,11 @@ const realEvery: Every = (tick, ms) => {
   return () => clearInterval(timer);
 };
 
-/** The line for the keys in the vault now. */
+/** The line for the keys entered in Settings now. */
 async function lineOf(api: ExtensionApi): Promise<string> {
   const found = await readCreds(api);
-  if ("refusal" in found) return `Not set up: add a \`${VAULT_ENTRY}\` entry to prifly's vault`;
+  if ("refusal" in found)
+    return "Not set up: enter your API keys in Settings → Extensions → Porkbun";
   const ping = await psend(found.creds, { method: "POST", path: "ping" });
   if (!("ok" in ping)) return `Not connected: ${ping.failure}`;
   const account = (ping.ok.body as { account?: string }).account;
@@ -37,7 +39,10 @@ async function lineOf(api: ExtensionApi): Promise<string> {
     "domains" in owned
       ? `${owned.domains.length} domain${owned.domains.length === 1 ? "" : "s"}`
       : "domains unreadable";
-  return ["Connected", ...(account === undefined ? [] : [account]), count].join(" · ");
+  const note = found.copied
+    ? [`old \`${VAULT_ENTRY}\` vault entry can now be removed in the Vault dialog`]
+    : [];
+  return ["Connected", ...(account === undefined ? [] : [account]), count, ...note].join(" · ");
 }
 
 export function startStatus(api: ExtensionApi, every: Every = realEvery): StatusLine {

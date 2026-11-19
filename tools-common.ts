@@ -1,6 +1,6 @@
 /**
- * What every `porkbun_*` tool does first: find the keys in the vault (or say
- * what to add). A tool then only builds its request and words the answer; a
+ * What every `porkbun_*` tool does first: find the keys in this extension's
+ * secrets (or say where to enter them). A tool then only builds its request and words the answer; a
  * write goes through `write.ts`, which asks the reader first.
  */
 

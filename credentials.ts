@@ -1,25 +1,36 @@
 /**
  * The reader's Porkbun API keys. Porkbun signs every call with two keys (the
- * API key `pk1_…` and the secret API key `sk1_…`), and prifly's vault holds
- * one token per entry, so the entry `porkbun` holds both as one JSON text:
+ * API key `pk1_…` and the secret API key `sk1_…`). The reader enters them as
+ * two masked key boxes in Settings → Extensions → Porkbun (the manifest's
+ * `apiKey` and `secretApiKey` settings of type "secret"); the values live in
+ * this extension's own secrets, read with `api.secrets.get` at each call.
  *
- *     {"apikey": "pk1_…", "secretapikey": "sk1_…"}
- *
- * (Porkbun's own field names; `pk1_…:sk1_…` is read too.) They are read from
- * the vault at each call, never kept, never written to a file, and never in
- * a log line, a card or a tool's answer (`scrub`).
+ * Migration only: a reader who stored the keys in prifly's vault entry
+ * `porkbun` (one JSON text `{"apikey": "pk1_…", "secretapikey": "sk1_…"}`, or
+ * `pk1_…:sk1_…`) keeps working: when the secrets are not both set, the entry
+ * is read once and copied into them. The keys are never written to a file and
+ * never in a log line, a card or a tool's answer (`scrub`).
  */
 
 import type { ExtensionApi } from "@prifly/extension-api";
 
-/** The vault entry's name; the manifest's `vault` list names it too. */
+/**
+ * MIGRATION ONLY: the old vault entry's name. The manifest's `vault` list still
+ * names it so the entry stays readable for the copy; remove both in a later
+ * release.
+ */
 export const VAULT_ENTRY = "porkbun";
+
+/** The ids of the two secret settings in the manifest. */
+export const API_KEY_ID = "apiKey";
+export const SECRET_KEY_ID = "secretApiKey";
 
 export type Creds = { apikey: string; secretapikey: string };
 
-export const NO_ENTRY = `Porkbun is not set up: there is no \`${VAULT_ENTRY}\` entry in prifly's vault. In Settings → Vault add an API-token entry named \`${VAULT_ENTRY}\` (level 1) whose token is {"apikey": "pk1_…", "secretapikey": "sk1_…"} — the two keys from porkbun.com/account/api, with Opt In All Domains on there (or API access on per domain).`;
+export const NOT_SET_UP =
+  "Porkbun is not set up: create API keys at porkbun.com/account/api (with Opt In All Domains on there, or API access per domain) and enter them in Settings → Extensions → Porkbun.";
 
-export const BAD_ENTRY = `The \`${VAULT_ENTRY}\` vault entry is not in the form this extension reads. Its token must be {"apikey": "pk1_…", "secretapikey": "sk1_…"} (or pk1_…:sk1_…).`;
+export const COPIED_LOG = "copied porkbun from the vault into this extension's secrets";
 
 /** The two keys in a vault token, or null when it is neither the JSON nor `key:secret`. */
 export function parseCreds(token: string): Creds | null {
@@ -44,20 +55,47 @@ function credsOf(apikey: unknown, secretapikey: unknown): Creds | null {
   return pair.apikey === "" || pair.secretapikey === "" ? null : pair;
 }
 
-/** The keys in the vault, or the one sentence that says why there are none. */
+async function secretOf(api: Pick<ExtensionApi, "secrets">, id: string): Promise<string> {
+  try {
+    return ((await api.secrets?.get(id)) ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The keys from this extension's secrets, or the one sentence that says why
+ * there are none. `copied` is true when they were just copied from the old
+ * vault entry. With both secrets set the vault is not read.
+ */
 export async function readCreds(
-  api: Pick<ExtensionApi, "vault" | "log">,
-): Promise<{ creds: Creds } | { refusal: string }> {
+  api: Pick<ExtensionApi, "vault" | "secrets" | "log">,
+): Promise<{ creds: Creds; copied?: true } | { refusal: string }> {
+  const apikey = await secretOf(api, API_KEY_ID);
+  const secretapikey = await secretOf(api, SECRET_KEY_ID);
+  if (apikey !== "" && secretapikey !== "") return { creds: { apikey, secretapikey } };
+
   let token: string | null | undefined;
   try {
     token = await api.vault?.read(VAULT_ENTRY);
   } catch (caught) {
     api.log("vault_read_failed", { message: caught instanceof Error ? caught.message : "failed" });
-    return { refusal: NO_ENTRY };
+    return { refusal: NOT_SET_UP };
   }
-  if (typeof token !== "string" || token.trim() === "") return { refusal: NO_ENTRY };
-  const creds = parseCreds(token);
-  return creds === null ? { refusal: BAD_ENTRY } : { creds };
+  const creds = typeof token === "string" ? parseCreds(token) : null;
+  if (creds === null) return { refusal: NOT_SET_UP };
+  if (api.secrets === undefined) return { creds };
+  try {
+    await api.secrets.set(API_KEY_ID, creds.apikey);
+    await api.secrets.set(SECRET_KEY_ID, creds.secretapikey);
+  } catch (caught) {
+    api.log("secrets_copy_failed", {
+      message: caught instanceof Error ? caught.message : "failed",
+    });
+    return { creds };
+  }
+  api.log(COPIED_LOG);
+  return { creds, copied: true };
 }
 
 /** `text` with both keys replaced by `[redacted]`, for anything shown or returned. */
