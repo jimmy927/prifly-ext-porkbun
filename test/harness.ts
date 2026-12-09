@@ -15,6 +15,7 @@ export function setup(
     secrets?: Record<string, string>;
     confirm?: boolean | null;
     scratchpad?: string;
+    features?: string[];
   } = {},
 ): { fake: FakeApi; calls: Call[] } {
   const calls = installFetch(routes);
@@ -24,6 +25,7 @@ export function setup(
     ...(options.vault === undefined ? {} : { vault: options.vault }),
     ...(options.confirm === undefined ? {} : { confirm: options.confirm }),
     ...(options.scratchpad === undefined ? {} : { scratchpad: options.scratchpad }),
+    ...(options.features === undefined ? {} : { features: options.features }),
   });
   fake.api.tools?.register(porkbunTools(() => fake.api));
   return { fake, calls };

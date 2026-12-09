@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanPath, isRead, describe as words } from "../tools-api";
-import { CANCELLED } from "../write";
+import { allowFor, CANCELLED } from "../write";
 import { setup } from "./harness";
 import { json, KEY, porkbunError, type Route, restoreFetch, SECRET } from "./porkbun-fake";
 
@@ -283,5 +283,51 @@ describe("porkbun_api other changes", () => {
       "Charge your saved card $25.00 to add Porkbun account credit.",
     );
     expect(fake.confirms[0]?.content).toContain("Amount: $25.00 (sent as 2500 cents)");
+  });
+});
+
+describe("Always allow for the session", () => {
+  const allowOf = (spec: unknown) => (spec as { allow?: { scope: string; label: string } }).allow;
+
+  test("auto-renew offers it on a prifly that can draw it", async () => {
+    const { fake } = setup(ROUTES, { features: ["confirm-allow"] });
+    await fake.callTool("porkbun_api", {
+      method: "POST",
+      path: "domain/updateAutoRenew/prifly.dev",
+      body: { status: "off" },
+    });
+    expect(allowOf(fake.confirms[0])).toEqual({
+      scope: "POST domain/updateAutoRenew",
+      label: "changing auto-renew",
+    });
+  });
+
+  test("an older prifly gets no offer", async () => {
+    const { fake } = setup(ROUTES);
+    await fake.callTool("porkbun_api", {
+      method: "POST",
+      path: "domain/updateAutoRenew/prifly.dev",
+      body: { status: "off" },
+    });
+    expect(allowOf(fake.confirms[0])).toBeUndefined();
+  });
+
+  test("buying, money, deletes and unknown calls stay one card per call", async () => {
+    const { fake } = setup(ROUTES, { features: ["confirm-allow"] });
+    await fake.callTool("porkbun_api", {
+      method: "POST",
+      path: "domain/create/prifly.app",
+      body: { cost: 1108, agreeToTerms: "yes" },
+    });
+    expect(allowOf(fake.confirms[0])).toBeUndefined();
+    expect(allowFor("POST", "dns/delete/prifly.dev/1", {})).toBeUndefined();
+    expect(allowFor("POST", "domain/deleteUrlForward/prifly.dev/1", {})).toBeUndefined();
+    expect(allowFor("POST", "account/topup", { amount: 2500 })).toBeUndefined();
+    expect(allowFor("POST", "domain/updateNs/prifly.dev", { cost: 1 })).toBeUndefined();
+    expect(allowFor("GET", "ssl/retrieve/prifly.dev", undefined)).toBeUndefined();
+    expect(allowFor("POST", "dns/create/prifly.dev", { type: "A" })).toEqual({
+      scope: "POST dns/create",
+      label: "adding DNS records",
+    });
   });
 });

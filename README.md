@@ -8,7 +8,10 @@ as your own Porkbun account.
 - Reads run at once. Every write first shows a confirm card: one sentence on
   what will happen, the record or purchase in plain text (money in dollars),
   and the method, URL and JSON body folded under Details; Cancel sends nothing
-  and the tool answers "Not done: you cancelled".
+  and the tool answers "Not done: you cancelled". Settings changes
+  (auto-renew, nameservers, URL forwards, glue, adding or changing DNS
+  records) also offer "Always allow" for the session, one kind at a time;
+  deletes, purchases, renewals and anything with money never do.
 - No launcher, board, chip or panel. The one thing it shows is a status line
   in Settings → Extensions: "Connected · jimmy · 7 domains", read again at
   most every 15 minutes, or "Not set up: enter your API keys in

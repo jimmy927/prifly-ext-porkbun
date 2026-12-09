@@ -36,6 +36,8 @@ export function fakeApi(
     /** What the reader answers on a confirm card; null leaves `api.confirm` out (an older prifly). */
     confirm?: boolean | null;
     scratchpad?: string;
+    /** Extra `api.features` (e.g. "confirm-allow"), on top of the ones every test has. */
+    features?: string[];
   } = {},
 ): FakeApi {
   let tools: ExtensionTool[] = [];
@@ -47,7 +49,7 @@ export function fakeApi(
   const secrets = new Map(Object.entries(options.secrets ?? {}));
   const vaultReads: string[] = [];
   const api = {
-    features: ["confirm", "status", "secrets", "setting-secret"],
+    features: ["confirm", "status", "secrets", "setting-secret", ...(options.features ?? [])],
     secrets: {
       get: async (key: string) => secrets.get(key) ?? null,
       set: async (key: string, value: string | null) => {

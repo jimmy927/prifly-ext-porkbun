@@ -42,8 +42,52 @@ export function requestText(method: Method, url: string, body: unknown): string 
 }
 
 /**
+ * The card's "Always allow" offer: `scope` is the extension's key for the kind
+ * of write, `label` says it in plain words for the button and the chip. Once
+ * the reader clicks it, prifly confirms later writes of that scope in the
+ * session with no card. `ConfirmSpec.allow` is in prifly's contract but not in
+ * the pinned @prifly/extension-api (v0.15.0): widened here until it is.
+ */
+export type Allow = { scope: string; label: string };
+type AllowableConfirmSpec = Parameters<NonNullable<Ready["api"]["confirm"]>>[0] & {
+  allow?: Allow;
+};
+
+/**
+ * The settings changes a reader may allow for the session, by the endpoint
+ * before its domain and ids. Everything else stays one card per call:
+ * deletes, buying, renewing or transferring a domain, money, the account,
+ * certificates and mail.
+ */
+const ALLOWABLE: Record<string, string> = {
+  "domain/updateAutoRenew": "changing auto-renew",
+  "domain/updateNs": "changing nameservers",
+  "domain/addUrlForward": "adding URL forwards",
+  "domain/createGlue": "adding glue records",
+  "domain/updateGlue": "changing glue records",
+  "dns/create": "adding DNS records",
+  "dns/edit": "changing DNS records",
+  "dns/editByNameType": "changing DNS records",
+};
+
+/** Body fields that carry money (US cents) or an agreement: a write with one is never allowed for the session. */
+const NEVER_WITH = ["cost", "amount", "threshold", "acknowledgedCost", "agreeToTerms"];
+
+/** The "Always allow" offer for a write, or undefined when each call must be confirmed on its own. */
+export function allowFor(method: Method, path: string, body: unknown): Allow | undefined {
+  if (method !== "POST") return undefined;
+  const endpoint = path.split("/").slice(0, 2).join("/");
+  const label = ALLOWABLE[endpoint];
+  if (label === undefined) return undefined;
+  if (typeof body === "object" && body !== null && NEVER_WITH.some((key) => key in body))
+    return undefined;
+  return { scope: `POST ${endpoint}`, label };
+}
+
+/**
  * Ask the reader, then send. `{ cancelled }` carries the sentence for the
- * session when nothing was sent.
+ * session when nothing was sent. An allowable write offers "Always allow" on
+ * a prifly that lists "confirm-allow" in `api.features`.
  */
 export async function confirmedSend(
   ready: Ready,
@@ -53,14 +97,19 @@ export async function confirmedSend(
   if (confirm === undefined) return { cancelled: NO_CONFIRM };
   const url = urlOf(write.path, write.query);
   const shown = (text: string) => scrub(text, ready.creds);
+  const allow = ready.api.features?.includes("confirm-allow")
+    ? allowFor(write.method, write.path, write.body)
+    : undefined;
+  const card: AllowableConfirmSpec = {
+    title: write.title,
+    summary: shown(write.summary),
+    ...(write.content === undefined ? {} : { content: shown(write.content) }),
+    details: shown(requestText(write.method, url, write.body)),
+    ...(allow === undefined ? {} : { allow }),
+  };
   let yes: boolean;
   try {
-    yes = await confirm({
-      title: write.title,
-      summary: shown(write.summary),
-      ...(write.content === undefined ? {} : { content: shown(write.content) }),
-      details: shown(requestText(write.method, url, write.body)),
-    });
+    yes = await confirm(card);
   } catch (error) {
     // No answer from the card is no consent: nothing is sent, and the session is told why.
     const message = error instanceof Error ? error.message : String(error);
